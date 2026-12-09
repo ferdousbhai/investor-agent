@@ -14,29 +14,6 @@ Any MCP client that speaks Streamable HTTP can use the same address. The public 
 
 ## Setup
 
-### Hosted (remote MCP)
-
-A hosted instance runs on Cloudflare Workers at `https://investor.ferdousbhai.com/mcp` (Streamable HTTP, no auth). For Claude Code:
-
-```bash
-claude mcp add --transport http investor-agent https://investor.ferdousbhai.com/mcp
-```
-
-Or in an MCP client config that supports remote servers:
-
-```json
-{
-  "mcpServers": {
-    "investor-agent": {
-      "type": "http",
-      "url": "https://investor.ferdousbhai.com/mcp"
-    }
-  }
-}
-```
-
-### Local (stdio, from source)
-
 This package is not published to npm. Do not run `npx investor-agent`: nothing under that npm name is published by this project. Build from this repository instead:
 
 ```bash
