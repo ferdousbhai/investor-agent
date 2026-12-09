@@ -12,7 +12,6 @@ MCP server for market data, available through a stdio CLI and Cloudflare Worker 
 - `src/lib/cache.ts`, `src/lib/retry.ts`, and `src/lib/fetch.ts` — request resilience
 - `src/lib/validation.ts` — shared input validation
 - `test/` — tool and library tests
-- `commands/` and `skills/` — Claude Code plugin surface, outside the MCP build
 - `cloudflare.config.ts` — Worker configuration; `wrangler.config.ts` — Wrangler build settings (the `__dirname` define)
 
 Tool contracts and TypeScript types are authoritative and must change together.
