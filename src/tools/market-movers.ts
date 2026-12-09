@@ -32,13 +32,13 @@ const quoteSchema = z.object({
   symbol: z.string().min(1),
   shortName: z.string().min(1).optional(),
   longName: z.string().min(1).optional(),
-  regularMarketPrice: z.number().finite(),
-  regularMarketChange: z.number().finite(),
-  regularMarketChangePercent: z.number().finite(),
+  regularMarketPrice: z.number(),
+  regularMarketChange: z.number(),
+  regularMarketChangePercent: z.number(),
   // Yahoo's own screener contract leaves these two optional; ETFs and funds routinely omit
   // marketCap, so requiring them would reject the whole page over one such row.
-  regularMarketVolume: z.number().finite().nonnegative().optional(),
-  marketCap: z.number().finite().nonnegative().optional(),
+  regularMarketVolume: z.number().nonnegative().optional(),
+  marketCap: z.number().nonnegative().optional(),
 }).refine((quote) => quote.shortName !== undefined || quote.longName !== undefined, {
   message: "quote must include a shortName or longName",
 });

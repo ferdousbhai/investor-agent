@@ -349,7 +349,7 @@ describe("calculateIndicator", () => {
 
     await expect(
       calculateIndicator("AAPL", "SMA", { period1: "2023-01-01", timeperiod: 14 })
-    ).rejects.toThrow("7.close: Required");
+    ).rejects.toThrow("7.close: Invalid input: expected number, received undefined");
   });
 
   it("calculates MACD indicator", async () => {

@@ -42,12 +42,12 @@ const historicalRowSchema = z.object({
     z.date().refine((date) => Number.isFinite(date.getTime())),
     z.string().min(1).refine((date) => Number.isFinite(Date.parse(date))),
   ]),
-  open: z.number().finite(),
-  high: z.number().finite(),
-  low: z.number().finite(),
-  close: z.number().finite(),
-  volume: z.number().finite().nonnegative(),
-}).passthrough();
+  open: z.number(),
+  high: z.number(),
+  low: z.number(),
+  close: z.number(),
+  volume: z.number().nonnegative(),
+}).loose();
 
 const historicalResponseSchema = z.array(historicalRowSchema);
 

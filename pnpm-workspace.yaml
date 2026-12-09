@@ -1,0 +1,8 @@
+# pnpm otherwise holds back releases younger than a day; dependencies stay on latest.
+minimumReleaseAge: 0
+strictDepBuilds: true
+blockExoticSubdeps: true
+allowBuilds:
+  core-js-pure: true
+  esbuild: true
+  workerd: true

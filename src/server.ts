@@ -40,9 +40,9 @@ type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean
  * Yahoo's option contracts carry dozens of fields that are forwarded to the caller untouched,
  * so they are decoded as opaque JSON objects and only the fields this server reads are parsed.
  */
-const jsonObjectSchema = z.object({}).passthrough();
-const strikeSchema = z.number().finite();
-const contractMetricSchema = z.number().finite().optional();
+const jsonObjectSchema = z.object({}).loose();
+const strikeSchema = z.number();
+const contractMetricSchema = z.number().optional();
 
 type OptionContract = z.infer<typeof jsonObjectSchema>;
 

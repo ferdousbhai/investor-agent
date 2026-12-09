@@ -1,4 +1,4 @@
-import { createMcpHandler } from "agents/mcp";
+import { createLegacyMcpHandler } from "agents/mcp";
 import { createServer } from "./server.js";
 
 interface WorkerEnv {}
@@ -9,6 +9,6 @@ export default {
       return new Response("OK");
     }
     // Fresh McpServer per request — a connected server cannot be reused.
-    return createMcpHandler(createServer())(request, env, ctx);
+    return createLegacyMcpHandler(createServer())(request, env, ctx);
   },
 };

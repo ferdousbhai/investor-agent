@@ -2,7 +2,7 @@
   "name": "investor-agent",
   "version": "3.0.0",
   "description": "Financial research MCP server — Yahoo Finance quotes, historical prices, options, market movers, earnings, fear & greed, and technical indicators (SMA, EMA, RSI, MACD, BBANDS).",
-  "packageManager": "pnpm@10.27.0",
+  "packageManager": "pnpm@12.28.0",
   "type": "module",
   "bin": {
     "investor-agent": "dist/index.js"
@@ -39,20 +39,21 @@
     "url": "https://github.com/ferdousbhai/investor-agent.git"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "agents": "^0.7.0",
-    "trading-signals": "^7.4.0",
-    "yahoo-finance2": "^3.13.0",
-    "zod": "^3.24.0"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "^0.35.1",
+    "trading-signals": "^8.4.1",
+    "yahoo-finance2": "^4.0.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250214.0",
-    "@oxlint/plugins": "1.78.0",
-    "@types/node": "^22.0.0",
-    "cf": "1.0.0-beta.12",
-    "oxlint": "1.78.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0",
-    "wrangler": "^4.145.0"
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@oxlint/plugins": "1.97.0",
+    "@types/node": "^26.6.11",
+    "cf": "1.0.0",
+    "oxlint": "1.97.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
   }
 }

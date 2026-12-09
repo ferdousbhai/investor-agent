@@ -5,18 +5,18 @@ import { z } from "zod";
 
 const cnnResponseSchema = z.object({
   fear_and_greed: z.object({
-    score: z.number().finite(),
+    score: z.number(),
     rating: z.string().min(1),
-  }).passthrough(),
-}).passthrough();
+  }).loose(),
+}).loose();
 
 const cryptoResponseSchema = z.object({
   data: z.array(z.object({
     value: z.string().regex(/^\d+(?:\.\d+)?$/),
     value_classification: z.string().min(1),
     timestamp: z.string().regex(/^\d+$/),
-  }).passthrough()).min(1),
-}).passthrough();
+  }).loose()).min(1),
+}).loose();
 
 const CNN_HEADERS = {
   Accept: "application/json, text/plain, */*",
@@ -34,7 +34,7 @@ export type CnnFearGreed = z.infer<typeof cnnResponseSchema>;
  */
 const cnnIndicatorSchema = z
   .object({ data: z.unknown().optional() })
-  .passthrough()
+  .loose()
   .transform(({ data: _series, ...indicator }) => indicator);
 
 export async function fetchCnnFearGreed(): Promise<CnnFearGreed> {
