@@ -100,26 +100,30 @@ async function handleTool<TPayload>(
 export function createServer(): McpServer {
   const server = new McpServer({ name: "investor-agent", version: "3.0.0" });
 
-  server.tool(
+  server.registerTool(
     "get_stock_info",
-    "Yahoo Finance quote summary. Choose modules for fundamentals, financials, earnings, ownership, profile, filings, or trends.",
     {
-      symbol: z.string().describe("Ticker, e.g. AAPL."),
-      modules: z.array(z.enum(QUOTE_SUMMARY_MODULES)).describe("Yahoo quoteSummary modules to fetch."),
+      description: "Yahoo Finance quote summary. Choose modules for fundamentals, financials, earnings, ownership, profile, filings, or trends.",
+      inputSchema: {
+        symbol: z.string().describe("Ticker, e.g. AAPL."),
+        modules: z.array(z.enum(QUOTE_SUMMARY_MODULES)).describe("Yahoo quoteSummary modules to fetch."),
+      },
     },
     ({ symbol, modules }) =>
       handleTool("get_stock_info", () => quoteSummary(symbol, modules))
   );
 
-  server.tool(
+  server.registerTool(
     "historical_prices",
-    "Historical OHLCV prices.",
     {
-      symbol: z.string().describe("Ticker, e.g. AAPL."),
-      period1: z.string().regex(ISO_DATE).optional().describe("Start YYYY-MM-DD; default 1 year ago."),
-      period2: z.string().regex(ISO_DATE).optional().describe("End YYYY-MM-DD; default today."),
-      interval: z.enum(["1d", "1wk", "1mo"]).optional().describe("Default 1wk."),
-      limit: z.number().int().min(1).optional().describe("Most recent rows; default 100."),
+      description: "Historical OHLCV prices.",
+      inputSchema: {
+        symbol: z.string().describe("Ticker, e.g. AAPL."),
+        period1: z.string().regex(ISO_DATE).optional().describe("Start YYYY-MM-DD; default 1 year ago."),
+        period2: z.string().regex(ISO_DATE).optional().describe("End YYYY-MM-DD; default today."),
+        interval: z.enum(["1d", "1wk", "1mo"]).optional().describe("Default 1wk."),
+        limit: z.number().int().min(1).optional().describe("Most recent rows; default 100."),
+      },
     },
     ({ symbol, period1, period2, interval, limit }) =>
       handleTool("historical_prices", async () => {
@@ -130,16 +134,18 @@ export function createServer(): McpServer {
       })
   );
 
-  server.tool(
+  server.registerTool(
     "get_options",
-    "Options chain. Omit date for expirations; set date for contracts sorted by open interest.",
     {
-      symbol: z.string().describe("Ticker, e.g. AAPL."),
-      date: z.string().regex(ISO_DATE).optional().describe("Expiration YYYY-MM-DD."),
-      option_type: z.enum(["calls", "puts"]).optional().describe("Optional calls/puts filter."),
-      strike_min: z.number().optional().describe("Minimum strike."),
-      strike_max: z.number().optional().describe("Maximum strike."),
-      limit: z.number().int().min(1).optional().describe("Contracts per type; default 25."),
+      description: "Options chain. Omit date for expirations; set date for contracts sorted by open interest.",
+      inputSchema: {
+        symbol: z.string().describe("Ticker, e.g. AAPL."),
+        date: z.string().regex(ISO_DATE).optional().describe("Expiration YYYY-MM-DD."),
+        option_type: z.enum(["calls", "puts"]).optional().describe("Optional calls/puts filter."),
+        strike_min: z.number().optional().describe("Minimum strike."),
+        strike_max: z.number().optional().describe("Maximum strike."),
+        limit: z.number().int().min(1).optional().describe("Contracts per type; default 25."),
+      },
     },
     ({ symbol, date, option_type, strike_min, strike_max, limit }) =>
       handleTool("get_options", async () => {
@@ -225,33 +231,39 @@ export function createServer(): McpServer {
       })
   );
 
-  server.tool(
+  server.registerTool(
     "market_movers",
-    "Today's top gainers, losers, or most-active stocks.",
     {
-      category: z.enum(["gainers", "losers", "most-active"]).optional().describe("Default most-active."),
-      count: z.number().int().min(1).max(100).optional().describe("Default 25."),
+      description: "Today's top gainers, losers, or most-active stocks.",
+      inputSchema: {
+        category: z.enum(["gainers", "losers", "most-active"]).optional().describe("Default most-active."),
+        count: z.number().int().min(1).max(100).optional().describe("Default 25."),
+      },
     },
     ({ category, count }) =>
       handleTool("market_movers", () => fetchMarketMovers(category ?? "most-active", count ?? 25))
   );
 
-  server.tool(
+  server.registerTool(
     "earnings_calendar",
-    "NASDAQ earnings calendar.",
     {
-      date: z.string().regex(ISO_DATE).optional().describe("YYYY-MM-DD; default today."),
-      count: z.number().int().min(1).optional().describe("Default 25."),
+      description: "NASDAQ earnings calendar.",
+      inputSchema: {
+        date: z.string().regex(ISO_DATE).optional().describe("YYYY-MM-DD; default today."),
+        count: z.number().int().min(1).optional().describe("Default 25."),
+      },
     },
     ({ date, count }) =>
       handleTool("earnings_calendar", () => fetchNasdaqEarningsCalendar(date, count ?? 25))
   );
 
-  server.tool(
+  server.registerTool(
     "fear_greed_index",
-    "Current Fear & Greed index: CNN for stocks, Alternative.me for crypto.",
     {
-      market: z.enum(["stock", "crypto"]).optional().describe("Default stock."),
+      description: "Current Fear & Greed index: CNN for stocks, Alternative.me for crypto.",
+      inputSchema: {
+        market: z.enum(["stock", "crypto"]).optional().describe("Default stock."),
+      },
     },
     ({ market }) =>
       handleTool<CnnFearGreed | CryptoFearGreed>(
@@ -260,20 +272,22 @@ export function createServer(): McpServer {
       )
   );
 
-  server.tool(
+  server.registerTool(
     "technical_indicator",
-    "Calculate SMA, EMA, RSI, MACD, or BBANDS from daily prices.",
     {
-      ticker: z.string().describe("Ticker, e.g. AAPL."),
-      indicator: z.enum(["SMA", "EMA", "RSI", "MACD", "BBANDS"]).describe("Indicator."),
-      period1: z.string().regex(ISO_DATE).optional().describe("Start YYYY-MM-DD; default 1 year ago."),
-      period2: z.string().regex(ISO_DATE).optional().describe("End YYYY-MM-DD; default today."),
-      timeperiod: z.number().int().min(1).optional().describe("SMA/EMA/RSI/BBANDS period; default 14."),
-      fastperiod: z.number().int().min(1).optional().describe("MACD fast; default 12."),
-      slowperiod: z.number().int().min(1).optional().describe("MACD slow; default 26."),
-      signalperiod: z.number().int().min(1).optional().describe("MACD signal; default 9."),
-      nbdev: z.number().positive().optional().describe("BBANDS deviations; default 2."),
-      numResults: z.number().int().min(1).optional().describe("Most recent rows; default 100."),
+      description: "Calculate SMA, EMA, RSI, MACD, or BBANDS from daily prices.",
+      inputSchema: {
+        ticker: z.string().describe("Ticker, e.g. AAPL."),
+        indicator: z.enum(["SMA", "EMA", "RSI", "MACD", "BBANDS"]).describe("Indicator."),
+        period1: z.string().regex(ISO_DATE).optional().describe("Start YYYY-MM-DD; default 1 year ago."),
+        period2: z.string().regex(ISO_DATE).optional().describe("End YYYY-MM-DD; default today."),
+        timeperiod: z.number().int().min(1).optional().describe("SMA/EMA/RSI/BBANDS period; default 14."),
+        fastperiod: z.number().int().min(1).optional().describe("MACD fast; default 12."),
+        slowperiod: z.number().int().min(1).optional().describe("MACD slow; default 26."),
+        signalperiod: z.number().int().min(1).optional().describe("MACD signal; default 9."),
+        nbdev: z.number().positive().optional().describe("BBANDS deviations; default 2."),
+        numResults: z.number().int().min(1).optional().describe("Most recent rows; default 100."),
+      },
     },
     ({ ticker, indicator, ...opts }) =>
       handleTool("technical_indicator", () => calculateIndicator(ticker, indicator, opts))
