@@ -1,7 +1,7 @@
 node_modules/
 
 .claude
-.env
+.env*
 
 dist/
 
@@ -10,11 +10,7 @@ dist/
 
 .wrangler/
 .cloudflare/
+.dev.vars*
 
 .DS_Store
 Thumbs.db
-
-# Wrangler local secrets — never commit; use Cloudflare secrets/Secrets Store
-.dev.vars
-.dev.vars.*
-!.dev.vars.example
