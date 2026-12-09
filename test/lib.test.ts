@@ -79,25 +79,6 @@ describe("withRetry", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it("respects custom shouldRetry predicate", async () => {
-    const fn = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("custom retryable"))
-      .mockResolvedValue("recovered");
-
-    const promise = withRetry(fn, {
-      maxAttempts: 3,
-      initialDelayMs: 10,
-      shouldRetry: (description) => description.includes("custom retryable"),
-    });
-
-    await vi.advanceTimersByTimeAsync(100);
-
-    const result = await promise;
-    expect(result).toBe("recovered");
-    expect(fn).toHaveBeenCalledTimes(2);
-  });
-
   it("times out a hung attempt and retries", async () => {
     const fn = vi
       .fn()

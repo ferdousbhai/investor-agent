@@ -3,21 +3,10 @@ export async function withRetry<T>(
   opts: {
     maxAttempts?: number;
     initialDelayMs?: number;
-    maxDelayMs?: number;
-    multiplier?: number;
     attemptTimeoutMs?: number;
-    /** Receives the thrown value rendered as a lowercased string, for message matching. */
-    shouldRetry?: (description: string) => boolean;
   } = {}
 ): Promise<T> {
-  const {
-    maxAttempts = 3,
-    initialDelayMs = 2000,
-    maxDelayMs = 30000,
-    multiplier = 2,
-    attemptTimeoutMs,
-    shouldRetry = isRetryableFailure,
-  } = opts;
+  const { maxAttempts = 3, initialDelayMs = 2000, attemptTimeoutMs } = opts;
 
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
     throw new Error(`maxAttempts must be a positive integer (received ${String(maxAttempts)})`);
@@ -26,10 +15,10 @@ export async function withRetry<T>(
     try {
       return await withTimeout(fn(), attemptTimeoutMs);
     } catch (error) {
-      if (attempt === maxAttempts || !shouldRetry(String(error).toLowerCase())) {
+      if (attempt === maxAttempts || !isRetryableFailure(String(error).toLowerCase())) {
         throw error;
       }
-      const delay = Math.min(initialDelayMs * multiplier ** (attempt - 1), maxDelayMs);
+      const delay = Math.min(initialDelayMs * 2 ** (attempt - 1), 30000);
       await new Promise((r) => setTimeout(r, delay));
     }
   }
