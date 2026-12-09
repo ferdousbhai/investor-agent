@@ -11,7 +11,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && shx chmod +x dist/index.js",
+    "build": "tsc",
     "prepare": "pnpm run build",
     "dev": "cf dev",
     "deploy": "cf deploy",
@@ -51,7 +51,6 @@
     "@types/node": "^22.0.0",
     "cf": "1.0.0-beta.12",
     "oxlint": "1.78.0",
-    "shx": "^0.3.4",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0",
     "wrangler": "^4.145.0"
