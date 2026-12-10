@@ -45,7 +45,7 @@ Then point your client at the built entry point:
 | `get_options` | Options contracts sorted by open interest (default: top 25 per type) |
 | `market_movers` | Top gaining, losing, or most active stocks |
 | `earnings_calendar` | Upcoming earnings reports from NASDAQ |
-| `fear_greed_index` | CNN stock market or crypto Fear & Greed index |
+| `fear_greed_index` | Fear & Greed index (CNN for stocks, Alternative.me for crypto) |
 | `technical_indicator` | SMA, EMA, RSI, MACD, or Bollinger Bands |
 
 ## Development
