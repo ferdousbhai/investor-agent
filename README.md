@@ -8,9 +8,11 @@ Financial research MCP server for long-term investors.
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
+codex mcp add spicytrade --url https://spicy.trade/mcp
+agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install. Nothing it returns, the brief included, is investment advice.
+Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install; for guarded brokerage access through your own keyring, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns, the brief included, is investment advice.
 
 ## Setup
 
