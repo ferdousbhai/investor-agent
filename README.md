@@ -4,7 +4,7 @@ Financial research MCP server for long-term investors.
 
 ## Trading options?
 
-[spicytrade](https://spicy.trade) is the options side of this server: quotes, IV rank and percentile, term structure, a catalyst calendar and a daily options brief for a tracked watchlist of US equities and ETFs, as a hosted MCP server.
+**[spicy.trade](https://spicy.trade)** is the options side of this server: quotes, IV rank and percentile, term structure, a catalyst calendar and a daily options brief for a tracked watchlist of US equities and ETFs, as a hosted MCP server.
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
