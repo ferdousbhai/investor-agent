@@ -26,7 +26,13 @@ export interface MarketMover {
   "Market Cap": number | undefined;
 }
 
-const MAX_FETCH = 100;
+/**
+ * Yahoo Finance's predefined screener endpoint rejects single-request `count` values
+ * above 250 ("size is too large"); larger caller requests paginate via `start`.
+ */
+export const YAHOO_SCREENER_MAX_PAGE_SIZE = 250;
+
+const screenerTotalSchema = z.number().int().nonnegative().optional();
 
 const quoteSchema = z.object({
   symbol: z.string().min(1),
@@ -43,31 +49,40 @@ const quoteSchema = z.object({
   message: "quote must include a shortName or longName",
 });
 
-export async function fetchMarketMovers(
-  category: string,
-  count: number
-): Promise<MarketMover[]> {
-  if (!isMoverCategory(category)) {
-    throw new Error(`Invalid category '${category}'. Valid: gainers, losers, most-active`);
-  }
-  const screenerId = SCREENER_MAP[category];
-  if (!Number.isInteger(count) || count < 1 || count > MAX_FETCH) {
-    throw new Error(`Count must be an integer from 1 to ${MAX_FETCH}`);
-  }
+interface ScreenerPage {
+  rows: MarketMover[];
+  total: number | undefined;
+}
 
-  const rows = await getOrFetch<MarketMover[]>(
-    `movers:${category}`,
+async function fetchScreenerPage(
+  category: MoverCategory,
+  start: number
+): Promise<ScreenerPage> {
+  return getOrFetch<ScreenerPage>(
+    `movers:${category}:${start}`,
     async () => {
-      const result = await withRetry(() => yahooClient().screener({ scrIds: screenerId, count: MAX_FETCH }));
+      const result = await withRetry(() =>
+        yahooClient().screener({
+          scrIds: SCREENER_MAP[category],
+          count: YAHOO_SCREENER_MAX_PAGE_SIZE,
+          start,
+        })
+      );
       const quotes = result.quotes;
       if (!Array.isArray(quotes)) {
         throw new Error("Yahoo screener response did not include a quotes array");
       }
+      const total = screenerTotalSchema.safeParse(result.total);
+      if (!total.success) {
+        throw new Error(`Yahoo screener total was malformed: ${describeSchemaError(total.error)}`);
+      }
 
-      return quotes.map((quote, index) => {
+      const rows = quotes.map((quote, index) => {
         const parsed = quoteSchema.safeParse(quote);
         if (!parsed.success) {
-          throw new Error(`Yahoo screener quote ${index} was malformed: ${describeSchemaError(parsed.error)}`);
+          throw new Error(
+            `Yahoo screener quote ${start + index} was malformed: ${describeSchemaError(parsed.error)}`
+          );
         }
         const q = parsed.data;
         return {
@@ -80,9 +95,50 @@ export async function fetchMarketMovers(
           "Market Cap": q.marketCap,
         };
       });
+
+      return { rows, total: total.data };
     },
     CacheTTL.MARKET_MOVERS
   );
+}
 
-  return rows.slice(0, count);
+export async function fetchMarketMovers(
+  category: string,
+  count: number
+): Promise<MarketMover[]> {
+  if (!isMoverCategory(category)) {
+    throw new Error(`Invalid category '${category}'. Valid: gainers, losers, most-active`);
+  }
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error("Count must be a positive integer");
+  }
+
+  const collected: MarketMover[] = [];
+  const seen = new Set<string>();
+  let start = 0;
+
+  while (collected.length < count) {
+    const page = await fetchScreenerPage(category, start);
+    if (page.rows.length === 0) break;
+
+    let added = 0;
+    for (const row of page.rows) {
+      if (seen.has(row.Symbol)) continue;
+      seen.add(row.Symbol);
+      collected.push(row);
+      added++;
+      if (collected.length === count) break;
+    }
+
+    start += page.rows.length;
+
+    if (added === 0) break;
+    if (page.total !== undefined) {
+      if (start >= page.total) break;
+    } else if (page.rows.length < YAHOO_SCREENER_MAX_PAGE_SIZE) {
+      break;
+    }
+  }
+
+  return collected;
 }

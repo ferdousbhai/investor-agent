@@ -82,7 +82,7 @@ function createYahooClient() {
       yahoo.historical(symbol, queryOptions),
     options: (symbol: string, queryOptions?: OptionsQuery) =>
       yahoo.options(symbol, queryOptions),
-    screener: (queryOptions: { scrIds: ScreenerId; count: number }) =>
+    screener: (queryOptions: { scrIds: ScreenerId; count: number; start?: number }) =>
       yahoo.screener(queryOptions),
   };
 }

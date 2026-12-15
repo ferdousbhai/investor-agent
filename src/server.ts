@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { ISO_DATE } from "./lib/validation.js";
 import { getHistorical, getOptions, quoteSummary, QUOTE_SUMMARY_MODULES } from "./lib/yahoo.js";
 import {
   fetchCnnFearGreed,
@@ -15,7 +16,6 @@ import { calculateIndicator } from "./tools/technical-indicators.js";
 const MAX_CALLS = 30;
 const WINDOW_MS = 60_000;
 const callTimestamps: number[] = [];
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 interface RateLimitDecision {
   allowed: boolean;
@@ -237,7 +237,7 @@ export function createServer(): McpServer {
       description: "Today's top gainers, losers, or most-active stocks.",
       inputSchema: {
         category: z.enum(["gainers", "losers", "most-active"]).optional().describe("Default most-active."),
-        count: z.number().int().min(1).max(100).optional().describe("Default 25."),
+        count: z.number().int().min(1).optional().describe("Default 25."),
       },
     },
     ({ category, count }) =>
@@ -247,14 +247,18 @@ export function createServer(): McpServer {
   server.registerTool(
     "earnings_calendar",
     {
-      description: "NASDAQ earnings calendar.",
+      description: "NASDAQ earnings calendar for a date. Returns all matching rows by default, with optional symbol filtering and count/offset pagination.",
       inputSchema: {
-        date: z.string().regex(ISO_DATE).optional().describe("YYYY-MM-DD; default today."),
-        count: z.number().int().min(1).optional().describe("Default 25."),
+        date: z.string().regex(ISO_DATE).optional().describe("YYYY-MM-DD; default today (US Eastern)."),
+        symbol: z.string().min(1).optional().describe("Optional ticker filter (case-insensitive exact match)."),
+        offset: z.number().int().min(0).optional().describe("Zero-based starting row index; default 0."),
+        count: z.number().int().min(1).optional().describe("Maximum rows to return; omit for all rows."),
       },
     },
-    ({ date, count }) =>
-      handleTool("earnings_calendar", () => fetchNasdaqEarningsCalendar(date, count ?? 25))
+    ({ date, symbol, offset, count }) =>
+      handleTool("earnings_calendar", () =>
+        fetchNasdaqEarningsCalendar({ date, symbol, offset, count })
+      )
   );
 
   server.registerTool(

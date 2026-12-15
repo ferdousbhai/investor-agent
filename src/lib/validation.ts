@@ -1,5 +1,7 @@
 import type { ZodError } from "zod";
 
+export const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 /**
  * Yahoo concatenates the symbol straight into its request path without escaping, so this
  * allowlist is the only boundary between a tool argument and the outbound URL. The set

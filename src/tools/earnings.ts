@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CacheTTL, getOrFetch } from "../lib/cache.js";
 import { fetchJson } from "../lib/fetch.js";
+import { ISO_DATE } from "../lib/validation.js";
 
 const NASDAQ_HEADERS = { Referer: "https://www.nasdaq.com/" };
 
@@ -17,19 +18,45 @@ export interface EarningsCalendarRow {
   lastYearEPS: string | undefined;
 }
 
+export interface EarningsCalendarOptions {
+  date?: string;
+  symbol?: string;
+  offset?: number;
+  count?: number;
+}
+
+export interface EarningsCalendarResult {
+  date: string;
+  total: number;
+  offset: number;
+  truncated: boolean;
+  rows: EarningsCalendarRow[];
+}
+
 export async function fetchNasdaqEarningsCalendar(
-  date: string | undefined,
-  limit: number
-): Promise<EarningsCalendarRow[]> {
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new Error("Limit must be a positive integer");
+  opts: EarningsCalendarOptions = {}
+): Promise<EarningsCalendarResult> {
+  if (opts.date !== undefined && !ISO_DATE.test(opts.date)) {
+    throw new Error("Date must be in YYYY-MM-DD format");
   }
+  const offset = opts.offset ?? 0;
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new Error("Offset must be a non-negative integer");
+  }
+  if (opts.count !== undefined && (!Number.isInteger(opts.count) || opts.count < 1)) {
+    throw new Error("Count must be a positive integer");
+  }
+  const normalizedSymbol = opts.symbol?.trim().toUpperCase();
+  if (opts.symbol !== undefined && normalizedSymbol === "") {
+    throw new Error("Symbol filter cannot be empty");
+  }
+
   // NASDAQ keys this calendar by US exchange day, so "today" must be resolved in
   // exchange time — a UTC date rolls over five hours early and is then cached.
   const dateStr =
-    date ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+    opts.date ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 
-  return getOrFetch<EarningsCalendarRow[]>(
+  const allRows = await getOrFetch<EarningsCalendarRow[]>(
     `earnings_cal:${dateStr}`,
     async () => {
       const raw = await fetchJson<{
@@ -61,5 +88,21 @@ export async function fetchNasdaqEarningsCalendar(
       });
     },
     CacheTTL.EARNINGS_CALENDAR
-  ).then(rows => rows.slice(0, limit));
+  );
+
+  const matchingRows = normalizedSymbol === undefined
+    ? allRows
+    : allRows.filter((row) => row.symbol.trim().toUpperCase() === normalizedSymbol);
+
+  const rows = opts.count === undefined
+    ? matchingRows.slice(offset)
+    : matchingRows.slice(offset, offset + opts.count);
+
+  return {
+    date: dateStr,
+    total: matchingRows.length,
+    offset,
+    truncated: offset + rows.length < matchingRows.length,
+    rows,
+  };
 }

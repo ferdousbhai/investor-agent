@@ -91,10 +91,13 @@ describe("getHistorical", () => {
   });
 });
 
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { fetchCnnFearGreed, fetchCryptoFearGreed } from "../src/tools/fear-greed.js";
-import { fetchMarketMovers } from "../src/tools/market-movers.js";
+import { fetchMarketMovers, YAHOO_SCREENER_MAX_PAGE_SIZE } from "../src/tools/market-movers.js";
 import { fetchNasdaqEarningsCalendar } from "../src/tools/earnings.js";
 import { calculateIndicator } from "../src/tools/technical-indicators.js";
+import { createServer } from "../src/server.js";
 
 describe("fetchCnnFearGreed", () => {
   it("returns fear and greed data from CNN API", async () => {
@@ -185,6 +188,18 @@ describe("fetchCryptoFearGreed", () => {
   });
 });
 
+function makeScreenerQuote(index: number) {
+  return {
+    symbol: `SYM${index}`,
+    shortName: `Company ${index}`,
+    regularMarketPrice: 100 + index,
+    regularMarketChange: 5,
+    regularMarketChangePercent: 5,
+    regularMarketVolume: 1_000_000,
+    marketCap: 10_000_000_000,
+  };
+}
+
 describe("fetchMarketMovers", () => {
   it("returns mapped market movers from screener API", async () => {
     yahoo.screener.mockResolvedValue({
@@ -197,6 +212,70 @@ describe("fetchMarketMovers", () => {
     expect(Array.isArray(result)).toBe(true);
     expect(result).toHaveLength(1);
     expect(result[0]).toHaveProperty("Symbol", "NVDA");
+    expect(yahoo.screener).toHaveBeenCalledOnce();
+    expect(yahoo.screener).toHaveBeenCalledWith({
+      scrIds: "day_gainers",
+      count: YAHOO_SCREENER_MAX_PAGE_SIZE,
+      start: 0,
+    });
+  });
+
+  it("allows counts above 100 and paginates across Yahoo's 250-item page size", async () => {
+    const total = 360;
+    const allQuotes = Array.from({ length: total }, (_, i) => makeScreenerQuote(i));
+    yahoo.screener.mockImplementation(({ start = 0, count }: { start?: number; count: number }) =>
+      Promise.resolve({
+        total,
+        quotes: allQuotes.slice(start, start + count),
+      })
+    );
+
+    const first = await fetchMarketMovers("most-active", 150);
+    expect(first).toHaveLength(150);
+    expect(first[149]?.Symbol).toBe("SYM149");
+    expect(yahoo.screener).toHaveBeenCalledTimes(1);
+
+    const expanded = await fetchMarketMovers("most-active", 300);
+    expect(expanded).toHaveLength(300);
+    expect(expanded[0]?.Symbol).toBe("SYM0");
+    expect(expanded[299]?.Symbol).toBe("SYM299");
+    // Page 0 was reused from cache; only page 1 (start: 250) hit Yahoo.
+    expect(yahoo.screener).toHaveBeenCalledTimes(2);
+    expect(yahoo.screener).toHaveBeenLastCalledWith({
+      scrIds: "most_actives",
+      count: YAHOO_SCREENER_MAX_PAGE_SIZE,
+      start: YAHOO_SCREENER_MAX_PAGE_SIZE,
+    });
+
+    // Asking for more than Yahoo's total stops at total without extra requests.
+    const all = await fetchMarketMovers("most-active", 500);
+    expect(all).toHaveLength(total);
+    expect(yahoo.screener).toHaveBeenCalledTimes(2);
+  });
+
+  it("deduplicates symbols shifted across pages and terminates on duplicate pages", async () => {
+    const page0 = Array.from({ length: YAHOO_SCREENER_MAX_PAGE_SIZE }, (_, i) => makeScreenerQuote(i));
+    const page1 = [
+      makeScreenerQuote(YAHOO_SCREENER_MAX_PAGE_SIZE - 1),
+      makeScreenerQuote(YAHOO_SCREENER_MAX_PAGE_SIZE),
+      makeScreenerQuote(YAHOO_SCREENER_MAX_PAGE_SIZE + 1),
+    ];
+    yahoo.screener
+      .mockResolvedValueOnce({ total: YAHOO_SCREENER_MAX_PAGE_SIZE + 2, quotes: page0 })
+      .mockResolvedValueOnce({ total: YAHOO_SCREENER_MAX_PAGE_SIZE + 2, quotes: page1 });
+
+    const result = await fetchMarketMovers("gainers", YAHOO_SCREENER_MAX_PAGE_SIZE + 5);
+    expect(result).toHaveLength(YAHOO_SCREENER_MAX_PAGE_SIZE + 2);
+    expect(new Set(result.map((row) => row.Symbol)).size).toBe(result.length);
+  });
+
+  it("stops instead of looping if Yahoo repeats identical pages without a total", async () => {
+    const page0 = Array.from({ length: YAHOO_SCREENER_MAX_PAGE_SIZE }, (_, i) => makeScreenerQuote(i));
+    yahoo.screener.mockResolvedValue({ quotes: page0 });
+
+    const result = await fetchMarketMovers("losers", YAHOO_SCREENER_MAX_PAGE_SIZE * 2);
+    expect(result).toHaveLength(YAHOO_SCREENER_MAX_PAGE_SIZE);
+    expect(yahoo.screener).toHaveBeenCalledTimes(2);
   });
 
   it("throws on invalid category", async () => {
@@ -213,9 +292,23 @@ describe("fetchMarketMovers", () => {
     );
   });
 
-  it("rejects counts instead of silently clamping them", async () => {
+  it("throws when Yahoo returns a malformed total", async () => {
+    yahoo.screener.mockResolvedValue({ quotes: [], total: -1 });
+
+    await expect(fetchMarketMovers("gainers", 10)).rejects.toThrow(
+      "Yahoo screener total was malformed"
+    );
+  });
+
+  it("rejects non-positive or non-integer counts instead of silently clamping them", async () => {
     await expect(fetchMarketMovers("gainers", 0)).rejects.toThrow(
-      "Count must be an integer"
+      "Count must be a positive integer"
+    );
+    await expect(fetchMarketMovers("gainers", -5)).rejects.toThrow(
+      "Count must be a positive integer"
+    );
+    await expect(fetchMarketMovers("gainers", 2.5)).rejects.toThrow(
+      "Count must be a positive integer"
     );
   });
 
@@ -226,40 +319,77 @@ describe("fetchMarketMovers", () => {
       "Yahoo screener quote 0 was malformed"
     );
   });
+
+  it("reports the global quote index when a later page contains a malformed quote", async () => {
+    const page0 = Array.from({ length: YAHOO_SCREENER_MAX_PAGE_SIZE }, (_, i) => makeScreenerQuote(i));
+    yahoo.screener
+      .mockResolvedValueOnce({ total: YAHOO_SCREENER_MAX_PAGE_SIZE + 5, quotes: page0 })
+      .mockResolvedValueOnce({ total: YAHOO_SCREENER_MAX_PAGE_SIZE + 5, quotes: [{}] });
+
+    await expect(fetchMarketMovers("gainers", YAHOO_SCREENER_MAX_PAGE_SIZE + 5)).rejects.toThrow(
+      `Yahoo screener quote ${YAHOO_SCREENER_MAX_PAGE_SIZE} was malformed`
+    );
+  });
+
+  it("paginates past a shorter-than-requested page when Yahoo reports a higher total", async () => {
+    const allQuotes = Array.from({ length: 150 }, (_, i) => makeScreenerQuote(i));
+    yahoo.screener
+      .mockResolvedValueOnce({ total: 150, quotes: allQuotes.slice(0, 100) })
+      .mockResolvedValueOnce({ total: 150, quotes: allQuotes.slice(100, 150) });
+
+    const result = await fetchMarketMovers("gainers", 150);
+    expect(result).toHaveLength(150);
+    expect(yahoo.screener).toHaveBeenCalledTimes(2);
+    expect(yahoo.screener).toHaveBeenNthCalledWith(2, {
+      scrIds: "day_gainers",
+      count: YAHOO_SCREENER_MAX_PAGE_SIZE,
+      start: 100,
+    });
+  });
 });
 
 describe("fetchNasdaqEarningsCalendar", () => {
-  it("returns earnings calendar data as array", async () => {
+  it("returns all cached rows with metadata when count is omitted", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: () =>
         Promise.resolve({
           data: {
             headers: { symbol: "Symbol", name: "Company" },
-            rows: [
-              { symbol: "AAPL", name: "Apple Inc" },
-              { symbol: "GOOG", name: "Alphabet Inc" },
-            ],
+            rows: Array.from({ length: 40 }, (_, i) => ({
+              symbol: `SYM${i}`,
+              name: `Company ${i}`,
+            })),
           },
         }),
     });
 
-    const result = await fetchNasdaqEarningsCalendar("2024-03-15", 100);
+    const result = await fetchNasdaqEarningsCalendar({ date: "2024-03-15" });
 
-    expect(Array.isArray(result)).toBe(true);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toHaveProperty("symbol", "AAPL");
-    expect(result[0]).toHaveProperty("date", "2024-03-15");
+    expect(result.date).toBe("2024-03-15");
+    expect(result.total).toBe(40);
+    expect(result.offset).toBe(0);
+    expect(result.truncated).toBe(false);
+    expect(result.rows).toHaveLength(40);
+    expect(result.rows[0]).toHaveProperty("symbol", "SYM0");
+    expect(result.rows[39]).toHaveProperty("symbol", "SYM39");
+    expect(result.rows[0]).toHaveProperty("date", "2024-03-15");
   });
 
-  it("returns empty array when API returns no rows", async () => {
+  it("returns empty metadata object when API returns no rows", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ data: { rows: null, headers: null } }),
     });
 
-    const result = await fetchNasdaqEarningsCalendar("2024-03-15", 100);
-    expect(result).toEqual([]);
+    const result = await fetchNasdaqEarningsCalendar({ date: "2024-03-15" });
+    expect(result).toEqual({
+      date: "2024-03-15",
+      total: 0,
+      offset: 0,
+      truncated: false,
+      rows: [],
+    });
   });
 
   it("throws when the API omits rows", async () => {
@@ -269,11 +399,11 @@ describe("fetchNasdaqEarningsCalendar", () => {
     });
 
     await expect(
-      fetchNasdaqEarningsCalendar("2024-03-15", 100)
+      fetchNasdaqEarningsCalendar({ date: "2024-03-15" })
     ).rejects.toThrow("did not include a rows array");
   });
 
-  it("respects limit parameter", async () => {
+  it("supports offset and count pagination with accurate truncation metadata", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: () =>
@@ -287,14 +417,202 @@ describe("fetchNasdaqEarningsCalendar", () => {
         }),
     });
 
-    const result = await fetchNasdaqEarningsCalendar("2024-03-15", 3);
-    expect(result).toHaveLength(3);
+    const page1 = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", count: 4 });
+    expect(page1.total).toBe(10);
+    expect(page1.offset).toBe(0);
+    expect(page1.truncated).toBe(true);
+    expect(page1.rows.map((row) => row.symbol)).toEqual(["SYM0", "SYM1", "SYM2", "SYM3"]);
+
+    const page2 = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", offset: 4, count: 4 });
+    expect(page2.total).toBe(10);
+    expect(page2.offset).toBe(4);
+    expect(page2.truncated).toBe(true);
+    expect(page2.rows.map((row) => row.symbol)).toEqual(["SYM4", "SYM5", "SYM6", "SYM7"]);
+
+    const page3 = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", offset: 8, count: 4 });
+    expect(page3.total).toBe(10);
+    expect(page3.offset).toBe(8);
+    expect(page3.truncated).toBe(false);
+    expect(page3.rows.map((row) => row.symbol)).toEqual(["SYM8", "SYM9"]);
+
+    const pastEnd = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", offset: 20, count: 4 });
+    expect(pastEnd.total).toBe(10);
+    expect(pastEnd.offset).toBe(20);
+    expect(pastEnd.truncated).toBe(false);
+    expect(pastEnd.rows).toEqual([]);
+
+    // All pages served from one cached NASDAQ fetch.
+    expect(mockFetch).toHaveBeenCalledOnce();
   });
 
-  it("rejects invalid limits instead of changing slice semantics", async () => {
-    await expect(fetchNasdaqEarningsCalendar("2024-03-15", 0)).rejects.toThrow(
-      "Limit must be a positive integer"
+  it("filters by symbol case-insensitively across the full cached day", async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          data: {
+            rows: Array.from({ length: 40 }, (_, i) => ({
+              symbol: i === 35 ? "NVDA" : `SYM${i}`,
+              name: i === 35 ? "NVIDIA Corp" : `Company ${i}`,
+            })),
+          },
+        }),
+    });
+
+    const found = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", symbol: " nvda " });
+    expect(found).toEqual({
+      date: "2024-03-15",
+      total: 1,
+      offset: 0,
+      truncated: false,
+      rows: [
+        {
+          date: "2024-03-15",
+          symbol: "NVDA",
+          name: "NVIDIA Corp",
+          time: undefined,
+          quarter: undefined,
+          epsForecast: undefined,
+          lastYearEPS: undefined,
+        },
+      ],
+    });
+
+    const missing = await fetchNasdaqEarningsCalendar({ date: "2024-03-15", symbol: "MSFT" });
+    expect(missing).toEqual({
+      date: "2024-03-15",
+      total: 0,
+      offset: 0,
+      truncated: false,
+      rows: [],
+    });
+
+    expect(mockFetch).toHaveBeenCalledOnce();
+  });
+
+  it("rejects invalid count, offset, symbol, and date inputs", async () => {
+    await expect(fetchNasdaqEarningsCalendar({ date: "2024-03-15", count: 0 })).rejects.toThrow(
+      "Count must be a positive integer"
     );
+    await expect(fetchNasdaqEarningsCalendar({ date: "2024-03-15", offset: -1 })).rejects.toThrow(
+      "Offset must be a non-negative integer"
+    );
+    await expect(fetchNasdaqEarningsCalendar({ date: "2024-03-15", symbol: "   " })).rejects.toThrow(
+      "Symbol filter cannot be empty"
+    );
+    await expect(fetchNasdaqEarningsCalendar({ date: "03/15/2024" })).rejects.toThrow(
+      "Date must be in YYYY-MM-DD format"
+    );
+  });
+});
+
+describe("MCP server tool contracts", () => {
+  async function withMcpClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
+    const server = createServer();
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      return await run(client);
+    } finally {
+      await Promise.all([client.close(), server.close()]);
+    }
+  }
+
+  it("exposes unbounded count on market_movers and pagination/filter inputs on earnings_calendar", async () => {
+    await withMcpClient(async (client) => {
+      const { tools } = await client.listTools();
+
+      const moversTool = tools.find((tool) => tool.name === "market_movers");
+      expect(moversTool).toBeDefined();
+      const moversCount = moversTool?.inputSchema.properties?.count;
+      expect(moversCount).toMatchObject({
+        type: "integer",
+        minimum: 1,
+        maximum: Number.MAX_SAFE_INTEGER,
+      });
+
+      const earningsTool = tools.find((tool) => tool.name === "earnings_calendar");
+      expect(earningsTool).toBeDefined();
+      expect(earningsTool?.inputSchema.properties).toMatchObject({
+        date: { type: "string" },
+        symbol: { type: "string", minLength: 1 },
+        offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+        count: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+      });
+    });
+  });
+
+  it("handles market_movers requests above 100 and full earnings_calendar reads over MCP", async () => {
+    const totalMovers = 260;
+    const allQuotes = Array.from({ length: totalMovers }, (_, i) => makeScreenerQuote(i));
+    yahoo.screener.mockImplementation(({ start = 0, count }: { start?: number; count: number }) =>
+      Promise.resolve({
+        total: totalMovers,
+        quotes: allQuotes.slice(start, start + count),
+      })
+    );
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          data: {
+            rows: Array.from({ length: 40 }, (_, i) => ({
+              symbol: `EARN${i}`,
+              name: `Issuer ${i}`,
+            })),
+          },
+        }),
+    });
+
+    await withMcpClient(async (client) => {
+      const moversResult = await client.callTool({
+        name: "market_movers",
+        arguments: { category: "gainers", count: 260 },
+      });
+      expect(moversResult.isError).not.toBe(true);
+      const moversText = moversResult.content[0];
+      expect(moversText.type).toBe("text");
+      if (moversText.type === "text") {
+        const inner = moversText.text.replace(/^<market_movers>|<\/market_movers>$/g, "");
+        const parsed = JSON.parse(inner);
+        expect(parsed).toHaveLength(260);
+        expect(parsed[259]).toHaveProperty("Symbol", "SYM259");
+      }
+
+      const earningsResult = await client.callTool({
+        name: "earnings_calendar",
+        arguments: { date: "2024-03-15" },
+      });
+      expect(earningsResult.isError).not.toBe(true);
+      const earningsText = earningsResult.content[0];
+      expect(earningsText.type).toBe("text");
+      if (earningsText.type === "text") {
+        const inner = earningsText.text.replace(/^<earnings_calendar>|<\/earnings_calendar>$/g, "");
+        const parsed = JSON.parse(inner);
+        expect(parsed.date).toBe("2024-03-15");
+        expect(parsed.total).toBe(40);
+        expect(parsed.offset).toBe(0);
+        expect(parsed.truncated).toBe(false);
+        expect(parsed.rows).toHaveLength(40);
+      }
+
+      const filteredResult = await client.callTool({
+        name: "earnings_calendar",
+        arguments: { date: "2024-03-15", symbol: "earn35" },
+      });
+      expect(filteredResult.isError).not.toBe(true);
+      const filteredText = filteredResult.content[0];
+      expect(filteredText.type).toBe("text");
+      if (filteredText.type === "text") {
+        const inner = filteredText.text.replace(/^<earnings_calendar>|<\/earnings_calendar>$/g, "");
+        const parsed = JSON.parse(inner);
+        expect(parsed.total).toBe(1);
+        expect(parsed.truncated).toBe(false);
+        expect(parsed.rows).toHaveLength(1);
+        expect(parsed.rows[0]).toHaveProperty("symbol", "EARN35");
+      }
+    });
   });
 });
 
