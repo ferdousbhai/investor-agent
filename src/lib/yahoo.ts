@@ -1,41 +1,14 @@
-import YahooFinance from "yahoo-finance2";
-import type { QuoteSummaryResult } from "yahoo-finance2/modules/quoteSummary";
-import { withRetry } from "./retry.js";
-import { CacheTTL, getOrFetch } from "./cache.js";
-import { describeSchemaError, validateTicker } from "./validation.js";
 import { z } from "zod";
-
-export const QUOTE_SUMMARY_MODULES = [
-  "assetProfile",
-  "balanceSheetHistory",
-  "balanceSheetHistoryQuarterly",
-  "calendarEvents",
-  "cashflowStatementHistory",
-  "cashflowStatementHistoryQuarterly",
-  "defaultKeyStatistics",
-  "earnings",
-  "earningsHistory",
-  "earningsTrend",
-  "financialData",
-  "fundOwnership",
-  "incomeStatementHistory",
-  "incomeStatementHistoryQuarterly",
-  "indexTrend",
-  "industryTrend",
-  "insiderHolders",
-  "insiderTransactions",
-  "institutionOwnership",
-  "majorHoldersBreakdown",
-  "netSharePurchaseActivity",
-  "price",
-  "recommendationTrend",
-  "secFilings",
-  "summaryDetail",
-  "summaryProfile",
-  "upgradeDowngradeHistory",
-] as const;
-
-export type QuoteSummaryModule = typeof QUOTE_SUMMARY_MODULES[number];
+import { CacheTTL, getOrFetch } from "./cache.js";
+import { withRetry } from "./retry.js";
+import { describeSchemaError, validateTicker } from "./validation.js";
+import {
+  createYahooClient,
+  type HistoricalQuery,
+  type OptionsQuery,
+  type QuoteSummaryModule,
+  type YahooClient,
+} from "./yahoo-client.js";
 
 const historicalRowSchema = z.object({
   date: z.union([
@@ -47,47 +20,12 @@ const historicalRowSchema = z.object({
   low: z.number(),
   close: z.number(),
   volume: z.number().nonnegative(),
+  adjClose: z.number().optional(),
 }).loose();
 
 const historicalResponseSchema = z.array(historicalRowSchema);
 
 export type HistoricalRow = z.infer<typeof historicalRowSchema>;
-
-type ScreenerId = "day_gainers" | "day_losers" | "most_actives";
-
-type HistoricalQuery = {
-  period1: string;
-  period2: string;
-  interval: "1d" | "1wk" | "1mo";
-};
-
-type OptionsQuery = { date?: string };
-
-/**
- * Adapt the Yahoo client to the slice of it this codebase calls. The library
- * types each method with a `this` context that no stand-in can satisfy, so the
- * calls are forwarded as plain functions here; the argument and result types
- * still come from the library, leaving nothing to drift.
- */
-function createYahooClient() {
-  const yahoo = new YahooFinance({
-    validation: { logErrors: false, logOptionsErrors: false },
-    queue: { concurrency: 2 },
-    suppressNotices: ["yahooSurvey"],
-  });
-  return {
-    quoteSummary: (symbol: string, queryOptions: { modules: QuoteSummaryModule[] }) =>
-      yahoo.quoteSummary(symbol, queryOptions),
-    historical: (symbol: string, queryOptions: HistoricalQuery) =>
-      yahoo.historical(symbol, queryOptions),
-    options: (symbol: string, queryOptions?: OptionsQuery) =>
-      yahoo.options(symbol, queryOptions),
-    screener: (queryOptions: { scrIds: ScreenerId; count: number; start?: number }) =>
-      yahoo.screener(queryOptions),
-  };
-}
-
-export type YahooClient = ReturnType<typeof createYahooClient>;
 
 let client: YahooClient = createYahooClient();
 
@@ -106,7 +44,7 @@ export function resetYahooClient(): void {
 export async function quoteSummary(
   symbol: string,
   modules: QuoteSummaryModule[]
-): Promise<QuoteSummaryResult> {
+) {
   const ticker = validateTicker(symbol);
   const cacheKey = `qs:${ticker}:${[...modules].sort().join(",")}`;
   return getOrFetch(

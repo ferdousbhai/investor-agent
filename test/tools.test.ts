@@ -91,13 +91,11 @@ describe("getHistorical", () => {
   });
 });
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { fetchCnnFearGreed, fetchCryptoFearGreed } from "../src/tools/fear-greed.js";
 import { fetchMarketMovers, YAHOO_SCREENER_MAX_PAGE_SIZE } from "../src/tools/market-movers.js";
 import { fetchNasdaqEarningsCalendar } from "../src/tools/earnings.js";
 import { calculateIndicator } from "../src/tools/technical-indicators.js";
-import { createServer } from "../src/server.js";
+import worker from "../src/worker.js";
 
 describe("fetchCnnFearGreed", () => {
   it("returns fear and greed data from CNN API", async () => {
@@ -506,40 +504,91 @@ describe("fetchNasdaqEarningsCalendar", () => {
   });
 });
 
+const MCP_URL = "https://investor-agent.example/mcp";
+
+/** Makes one MCP request to the Worker, the way a hosted client does. */
+async function callMcp(method: string, params = {}) {
+  const response = await worker.fetch(new Request(MCP_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2025-06-18",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  }));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+  const event = (await response.text()).split("\n").find((line) => line.startsWith("data: "));
+  return JSON.parse(event?.slice("data: ".length) ?? "null").result;
+}
+
+async function callTool(name: string, args = {}) {
+  const result = await callMcp("tools/call", { name, arguments: args });
+  return { isError: result.isError === true, text: String(result.content[0].text) };
+}
+
+/** The JSON inside a tool's XML wrapper. */
+function payload(text: string) {
+  return JSON.parse(text.replace(/^<\w+>|<\/\w+>$/g, ""));
+}
+
+describe("Worker", () => {
+  it("answers health checks and rejects other paths", async () => {
+    const health = await worker.fetch(new Request("https://investor-agent.example/"));
+    expect(await health.text()).toBe("OK");
+    expect((await worker.fetch(new Request("https://investor-agent.example/other"))).status).toBe(404);
+  });
+
+  it("lets browser-based clients connect", async () => {
+    const preflight = await worker.fetch(new Request(MCP_URL, { method: "OPTIONS" }));
+    expect(preflight.ok).toBe(true);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("MCP-Protocol-Version");
+  });
+
+  it("completes the initialize handshake", async () => {
+    const result = await callMcp("initialize", {
+      protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" },
+    });
+    expect(result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "investor-agent" } });
+  });
+});
+
 describe("MCP server tool contracts", () => {
-  async function withMcpClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
-    const server = createServer();
-    const client = new Client({ name: "test-client", version: "1.0.0" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
-    try {
-      return await run(client);
-    } finally {
-      await Promise.all([client.close(), server.close()]);
-    }
-  }
-
   it("exposes unbounded count on market_movers and pagination/filter inputs on earnings_calendar", async () => {
-    await withMcpClient(async (client) => {
-      const { tools } = await client.listTools();
+    const { tools } = await callMcp("tools/list");
+    const properties = (name: string) =>
+      tools.find((tool: { name: string }) => tool.name === name)?.inputSchema.properties;
 
-      const moversTool = tools.find((tool) => tool.name === "market_movers");
-      expect(moversTool).toBeDefined();
-      const moversCount = moversTool?.inputSchema.properties?.count;
-      expect(moversCount).toMatchObject({
-        type: "integer",
-        minimum: 1,
-        maximum: Number.MAX_SAFE_INTEGER,
-      });
+    expect(tools.map((tool: { name: string }) => tool.name)).toEqual([
+      "get_stock_info", "historical_prices", "get_options", "market_movers",
+      "earnings_calendar", "fear_greed_index", "technical_indicator",
+    ]);
+    expect(properties("market_movers").count).toMatchObject({
+      type: "integer",
+      minimum: 1,
+      maximum: Number.MAX_SAFE_INTEGER,
+    });
+    expect(properties("earnings_calendar")).toMatchObject({
+      date: { type: "string" },
+      symbol: { type: "string", minLength: 1 },
+      offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      count: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+    });
+  });
 
-      const earningsTool = tools.find((tool) => tool.name === "earnings_calendar");
-      expect(earningsTool).toBeDefined();
-      expect(earningsTool?.inputSchema.properties).toMatchObject({
-        date: { type: "string" },
-        symbol: { type: "string", minLength: 1 },
-        offset: { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
-        count: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
-      });
+  it("rejects arguments outside a tool's schema", async () => {
+    const result = await callTool("market_movers", { count: 0 });
+    expect(result.isError).toBe(true);
+    expect(yahoo.screener).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed tool as an error result", async () => {
+    yahoo.historical.mockRejectedValue(new Error("No data found, symbol may be delisted"));
+    expect(await callTool("historical_prices", { symbol: "NOPE" })).toEqual({
+      isError: true,
+      text: "Error: No data found, symbol may be delisted",
     });
   });
 
@@ -565,54 +614,20 @@ describe("MCP server tool contracts", () => {
         }),
     });
 
-    await withMcpClient(async (client) => {
-      const moversResult = await client.callTool({
-        name: "market_movers",
-        arguments: { category: "gainers", count: 260 },
-      });
-      expect(moversResult.isError).not.toBe(true);
-      const moversText = moversResult.content[0];
-      expect(moversText.type).toBe("text");
-      if (moversText.type === "text") {
-        const inner = moversText.text.replace(/^<market_movers>|<\/market_movers>$/g, "");
-        const parsed = JSON.parse(inner);
-        expect(parsed).toHaveLength(260);
-        expect(parsed[259]).toHaveProperty("Symbol", "SYM259");
-      }
+    const movers = await callTool("market_movers", { category: "gainers", count: 260 });
+    expect(movers.isError).toBe(false);
+    expect(movers.text).toMatch(/^<market_movers>.*<\/market_movers>$/);
+    expect(payload(movers.text)).toHaveLength(260);
+    expect(payload(movers.text)[259]).toHaveProperty("Symbol", "SYM259");
 
-      const earningsResult = await client.callTool({
-        name: "earnings_calendar",
-        arguments: { date: "2024-03-15" },
-      });
-      expect(earningsResult.isError).not.toBe(true);
-      const earningsText = earningsResult.content[0];
-      expect(earningsText.type).toBe("text");
-      if (earningsText.type === "text") {
-        const inner = earningsText.text.replace(/^<earnings_calendar>|<\/earnings_calendar>$/g, "");
-        const parsed = JSON.parse(inner);
-        expect(parsed.date).toBe("2024-03-15");
-        expect(parsed.total).toBe(40);
-        expect(parsed.offset).toBe(0);
-        expect(parsed.truncated).toBe(false);
-        expect(parsed.rows).toHaveLength(40);
-      }
+    const earnings = await callTool("earnings_calendar", { date: "2024-03-15" });
+    expect(earnings.isError).toBe(false);
+    expect(payload(earnings.text)).toMatchObject({ date: "2024-03-15", total: 40, offset: 0, truncated: false });
+    expect(payload(earnings.text).rows).toHaveLength(40);
 
-      const filteredResult = await client.callTool({
-        name: "earnings_calendar",
-        arguments: { date: "2024-03-15", symbol: "earn35" },
-      });
-      expect(filteredResult.isError).not.toBe(true);
-      const filteredText = filteredResult.content[0];
-      expect(filteredText.type).toBe("text");
-      if (filteredText.type === "text") {
-        const inner = filteredText.text.replace(/^<earnings_calendar>|<\/earnings_calendar>$/g, "");
-        const parsed = JSON.parse(inner);
-        expect(parsed.total).toBe(1);
-        expect(parsed.truncated).toBe(false);
-        expect(parsed.rows).toHaveLength(1);
-        expect(parsed.rows[0]).toHaveProperty("symbol", "EARN35");
-      }
-    });
+    const filtered = await callTool("earnings_calendar", { date: "2024-03-15", symbol: "earn35" });
+    expect(filtered.isError).toBe(false);
+    expect(payload(filtered.text)).toMatchObject({ total: 1, truncated: false, rows: [{ symbol: "EARN35" }] });
   });
 });
 

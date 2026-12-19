@@ -1,16 +1,12 @@
 #!/usr/bin/env node
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createServer } from "./server.js";
+import { setYahooClient } from "./lib/yahoo.js";
+import { createYahooClient, limitConcurrency } from "./lib/yahoo-client.js";
 
-async function main() {
-  const server = createServer();
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error("investor-agent MCP server running on stdio");
-}
+// Agents call tools in parallel; two Yahoo requests at a time keeps clear of its rate limiter.
+setYahooClient(createYahooClient(limitConcurrency(2)));
 
-main().catch((error) => {
-  console.error("Fatal error:", error);
-  process.exit(1);
-});
+serveStdio(createServer);
+console.error("investor-agent MCP server running on stdio");

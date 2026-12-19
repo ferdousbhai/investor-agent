@@ -39,21 +39,17 @@
     "url": "https://github.com/ferdousbhai/investor-agent.git"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@modelcontextprotocol/server": "2.4.0",
-    "agents": "^0.35.1",
-    "trading-signals": "^8.4.1",
-    "yahoo-finance2": "^4.0.6",
+    "@modelcontextprotocol/server": "^2.5.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261207.1",
+    "@cloudflare/vite-plugin": "2.0.1",
     "@oxlint/plugins": "1.97.0",
     "@types/node": "^26.6.11",
     "cf": "1.0.0",
     "oxlint": "1.97.0",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.172.1"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,6 +1,6 @@
-import { SMA, EMA, RSI, MACD, BollingerBands } from "trading-signals";
-import { getHistorical, type HistoricalRow } from "../lib/yahoo.js";
 import { CacheTTL, getOrFetch } from "../lib/cache.js";
+import { bollingerBands, ema, macd, rsi, sma } from "../lib/indicators.js";
+import { getHistorical, type HistoricalRow } from "../lib/yahoo.js";
 
 export type IndicatorType = "SMA" | "EMA" | "RSI" | "MACD" | "BBANDS";
 
@@ -21,6 +21,9 @@ export type IndicatorRow =
   | { date: string; rsi: number | null }
   | { date: string; macd: number | null; signal: number | null; histogram: number | null }
   | { date: string; upper: number | null; middle: number | null; lower: number | null };
+
+const NO_MACD = { macd: null, signal: null, histogram: null };
+const NO_BANDS = { upper: null, middle: null, lower: null };
 
 function requirePositiveInteger(value: number, name: string): number {
   if (!Number.isInteger(value) || value < 1) {
@@ -73,51 +76,30 @@ export async function calculateIndicator(
         throw new Error(`Insufficient data for ${indicator}: ${history.length} points, need ${minRequired[indicator]}`);
       }
 
-      const indicatorRows: IndicatorRow[] = [];
-
-      if (indicator === "SMA") {
-        const sma = new SMA(timeperiod);
-        for (let i = 0; i < history.length; i++) {
-          indicatorRows.push({ date: dates[i], sma: sma.update(closes[i], false) });
+      switch (indicator) {
+        case "SMA": {
+          const values = sma(closes, timeperiod);
+          return dates.map((date, i) => ({ date, sma: values[i] }));
         }
-      } else if (indicator === "EMA") {
-        const ema = new EMA(timeperiod);
-        for (let i = 0; i < history.length; i++) {
-          const result = ema.update(closes[i], false);
-          indicatorRows.push({ date: dates[i], ema: ema.isStable ? result : null });
+        case "EMA": {
+          const values = ema(closes, timeperiod);
+          return dates.map((date, i) => ({ date, ema: values[i] }));
         }
-      } else if (indicator === "RSI") {
-        const rsi = new RSI(timeperiod);
-        for (let i = 0; i < history.length; i++) {
-          indicatorRows.push({ date: dates[i], rsi: rsi.update(closes[i], false) });
+        case "RSI": {
+          const values = rsi(closes, timeperiod);
+          return dates.map((date, i) => ({ date, rsi: values[i] }));
         }
-      } else if (indicator === "MACD") {
-        const macd = new MACD(new EMA(fastperiod), new EMA(slowperiod), new EMA(signalperiod));
-        for (let i = 0; i < history.length; i++) {
-          const result = macd.update(closes[i], false);
-          indicatorRows.push({
-            date: dates[i],
-            macd: result ? result.macd : null,
-            signal: result ? result.signal : null,
-            histogram: result ? result.histogram : null,
-          });
+        case "MACD": {
+          const points = macd(closes, fastperiod, slowperiod, signalperiod);
+          return dates.map((date, i) => ({ date, ...(points[i] ?? NO_MACD) }));
         }
-      } else if (indicator === "BBANDS") {
-        const bb = new BollingerBands(timeperiod, nbdev);
-        for (let i = 0; i < history.length; i++) {
-          const result = bb.update(closes[i], false);
-          indicatorRows.push({
-            date: dates[i],
-            upper: result ? result.upper : null,
-            middle: result ? result.middle : null,
-            lower: result ? result.lower : null,
-          });
+        case "BBANDS": {
+          const points = bollingerBands(closes, timeperiod, nbdev);
+          return dates.map((date, i) => ({ date, ...(points[i] ?? NO_BANDS) }));
         }
-      } else {
-        throw new Error(`Unsupported indicator: ${indicator}`);
+        default:
+          throw new Error(`Unsupported indicator: ${String(indicator)}`);
       }
-
-      return indicatorRows;
     },
     CacheTTL.TECHNICALS
   );
