@@ -45,8 +45,8 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
-    "@ferdousbhai/oxlint-anti-slop": "github:ferdousbhai/oxlint-anti-slop#v1.0.0",
-    "@ferdousbhai/slop-detector": "github:ferdousbhai/slop-detector#v1.4.1",
+    "@ferdousbhai/oxlint-anti-slop": "github:ferdousbhai/oxlint-anti-slop#v1.1.0",
+    "@ferdousbhai/slop-detector": "github:ferdousbhai/slop-detector#v1.5.0",
     "@types/node": "^26.6.11",
     "cf": "1.0.0",
     "oxlint": "1.97.0",

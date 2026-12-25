@@ -196,11 +196,11 @@ importers:
         specifier: 2.0.1
         version: 2.0.1(@types/node@26.6.11)(vite@8.4.2(@types/node@26.6.11))(workerd@1.20261207.1)
       '@ferdousbhai/oxlint-anti-slop':
-        specifier: github:ferdousbhai/oxlint-anti-slop#v1.0.0
-        version: https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/9f7c50da887aa80216878a4a2cdec9d90c73b5a4
+        specifier: github:ferdousbhai/oxlint-anti-slop#v1.1.0
+        version: https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/4653c00069a95d1abd31454eb28d828fa3e51d5b
       '@ferdousbhai/slop-detector':
-        specifier: github:ferdousbhai/slop-detector#v1.4.1
-        version: https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/f6b61684151878736c7db4a4ab11846a0a3ee033
+        specifier: github:ferdousbhai/slop-detector#v1.5.0
+        version: https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/fcc91372268e92d5e459173a54d14057704119a6
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -285,14 +285,14 @@ packages:
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
 
-  '@ferdousbhai/oxlint-anti-slop@https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/9f7c50da887aa80216878a4a2cdec9d90c73b5a4':
-    resolution: {gitHosted: true, integrity: sha512-b5D89yQcBzFUTCjy/WwaUhX7NpTavkpHs+/G5Hh0dTkPTgN4/k45A3gUZpbIKdFwpM7GGiUI6+eufmZ+trFmSw==, tarball: https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/9f7c50da887aa80216878a4a2cdec9d90c73b5a4}
-    version: 1.0.0
+  '@ferdousbhai/oxlint-anti-slop@https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/4653c00069a95d1abd31454eb28d828fa3e51d5b':
+    resolution: {gitHosted: true, integrity: sha512-N6J7BQy3piwjcOqHQ+F9KZc/AxirSdVR4yra7AewCgOYvIjJ3kHhmX4hd7bBRfmcFL5o/54weNJAmjHGv5RZ8A==, tarball: https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/4653c00069a95d1abd31454eb28d828fa3e51d5b}
+    version: 1.1.0
     engines: {node: '>=20'}
 
-  '@ferdousbhai/slop-detector@https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/f6b61684151878736c7db4a4ab11846a0a3ee033':
-    resolution: {gitHosted: true, integrity: sha512-UrpglGH4VZDyn8hiy9y7JLngASihWxK2Vpac0shitORNzV5DqXObUfXU9BWClzxntg84LZ1PFOjVdb1aCZrfjw==, tarball: https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/f6b61684151878736c7db4a4ab11846a0a3ee033}
-    version: 1.4.1
+  '@ferdousbhai/slop-detector@https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/fcc91372268e92d5e459173a54d14057704119a6':
+    resolution: {gitHosted: true, integrity: sha512-4QiZ1a7IaweBO/bU8UlH+rvghZIauDl1VmL49pMIqnJpuS+vGUHEIMOjsNM+WtDjxARjzPNqBc2uoKDrUo1CYA==, tarball: https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/fcc91372268e92d5e459173a54d14057704119a6}
+    version: 1.5.0
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1304,9 +1304,9 @@ snapshots:
       tslib: 2.9.1
     optional: true
 
-  '@ferdousbhai/oxlint-anti-slop@https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/9f7c50da887aa80216878a4a2cdec9d90c73b5a4': {}
+  '@ferdousbhai/oxlint-anti-slop@https://codeload.github.com/ferdousbhai/oxlint-anti-slop/tar.gz/4653c00069a95d1abd31454eb28d828fa3e51d5b': {}
 
-  '@ferdousbhai/slop-detector@https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/f6b61684151878736c7db4a4ab11846a0a3ee033': {}
+  '@ferdousbhai/slop-detector@https://codeload.github.com/ferdousbhai/slop-detector/tar.gz/fcc91372268e92d5e459173a54d14057704119a6': {}
 
   '@img/colour@1.1.0': {}
 
