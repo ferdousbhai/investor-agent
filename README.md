@@ -4,7 +4,10 @@ Financial research MCP server for long-term investors.
 
 ## Trading options?
 
-**[spicy.trade](https://spicy.trade)** is the options side of this server: quotes, IV rank and percentile, term structure, a catalyst calendar and a daily options brief for a tracked watchlist of US equities and ETFs, as a hosted MCP server.
+**[spicy.trade](https://spicy.trade)** is the options and brokerage MCP built on top of this: live quotes, IV rank, term structure, Greeks, catalysts, daily options briefs, and direct tastytrade OAuth for Claude and Gemini (web and mobile).
+
+- **1-click tastytrade on Claude / Gemini:** connect `https://spicy.trade/mcp/tastytrade` (no API keys or refresh tokens to paste).
+- **Public market data + CLI (no account needed):**
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
@@ -12,7 +15,7 @@ codex mcp add spicytrade --url https://spicy.trade/mcp
 agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Any MCP client that speaks Streamable HTTP can use the same address. The public tier needs no account and no install; for guarded brokerage access through your own keyring, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns, the brief included, is investment advice.
+Free covers public market data and 1 read-only brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) adds multi-account / multi-broker MCP and guarded defined-risk order execution. For the local OS-keyring CLI, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
 
 ## Setup
 
