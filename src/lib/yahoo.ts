@@ -45,11 +45,13 @@ export async function quoteSummary(
   symbol: string,
   modules: QuoteSummaryModule[]
 ) {
+  if (modules.length === 0) throw new Error("At least one module is required");
   const ticker = validateTicker(symbol);
-  const cacheKey = `qs:${ticker}:${[...modules].sort().join(",")}`;
+  const uniqueModules = [...new Set(modules)];
+  const cacheKey = `qs:${ticker}:${[...uniqueModules].sort().join(",")}`;
   return getOrFetch(
     cacheKey,
-    () => withRetry(() => yahooClient().quoteSummary(ticker, { modules })),
+    () => withRetry(() => yahooClient().quoteSummary(ticker, { modules: uniqueModules })),
     CacheTTL.QUOTE_SUMMARY
   );
 }

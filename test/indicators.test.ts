@@ -85,10 +85,11 @@ describe("indicator definitions", () => {
     expect(ema([2, 4, 8], 3)).toEqual([null, null, 5.5]);
   });
 
-  it("keeps RSI between 0 and 100, and needs period + 1 prices", () => {
+  it("keeps RSI between 0 and 100, neutral on flat prices, and needs period + 1 prices", () => {
     expect(rsi([1, 2, 3], 2)).toEqual([null, null, 100]);
     expect(rsi([3, 2, 1], 2)).toEqual([null, null, 0]);
     expect(rsi([1, 2, 1], 2)).toEqual([null, null, 50]);
+    expect(rsi([5, 5, 5, 5], 2)).toEqual([null, null, 50, 50]);
     expect(rsi([1, 2], 2)).toEqual([null, null]);
   });
 

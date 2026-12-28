@@ -43,7 +43,7 @@ type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean
  */
 const jsonObjectSchema = z.object({}).loose();
 const strikeSchema = z.number();
-const contractMetricSchema = z.number().optional();
+const contractMetricSchema = z.number().nullish();
 
 type OptionContract = z.infer<typeof jsonObjectSchema>;
 
@@ -107,7 +107,7 @@ export function createServer(): McpServer {
       description: "Yahoo Finance quote summary. Choose modules for fundamentals, financials, earnings, ownership, profile, filings, or trends.",
       inputSchema: z.object({
         symbol: z.string().describe("Ticker, e.g. AAPL."),
-        modules: z.array(z.enum(QUOTE_SUMMARY_MODULES)).describe("Yahoo quoteSummary modules to fetch."),
+        modules: z.array(z.enum(QUOTE_SUMMARY_MODULES)).min(1).describe("Yahoo quoteSummary modules to fetch."),
       }),
     },
     ({ symbol, modules }) =>
@@ -190,7 +190,7 @@ export function createServer(): McpServer {
             if (!value.success) {
               throw new Error(`Option contract has an invalid ${key}`);
             }
-            return value.data;
+            return value.data ?? undefined;
           };
           const ranked = filtered.map(({ contract }) => ({
             contract,

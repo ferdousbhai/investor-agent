@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CacheTTL, getOrFetch } from "../lib/cache.js";
 import { fetchJson } from "../lib/fetch.js";
-import { ISO_DATE } from "../lib/validation.js";
+import { ISO_DATE, parseIsoDate } from "../lib/validation.js";
 
 const NASDAQ_HEADERS = { Referer: "https://www.nasdaq.com/" };
 
@@ -36,8 +36,11 @@ export interface EarningsCalendarResult {
 export async function fetchNasdaqEarningsCalendar(
   opts: EarningsCalendarOptions = {}
 ): Promise<EarningsCalendarResult> {
-  if (opts.date !== undefined && !ISO_DATE.test(opts.date)) {
-    throw new Error("Date must be in YYYY-MM-DD format");
+  if (opts.date !== undefined) {
+    if (!ISO_DATE.test(opts.date)) {
+      throw new Error("Date must be in YYYY-MM-DD format");
+    }
+    parseIsoDate(opts.date);
   }
   const offset = opts.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0) {
@@ -52,7 +55,7 @@ export async function fetchNasdaqEarningsCalendar(
   }
 
   // NASDAQ keys this calendar by US exchange day, so "today" must be resolved in
-  // exchange time — a UTC date rolls over five hours early and is then cached.
+  // exchange time, because a UTC date rolls over five hours early and gets cached.
   const dateStr =
     opts.date ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 
@@ -61,12 +64,13 @@ export async function fetchNasdaqEarningsCalendar(
     async () => {
       const raw = await fetchJson<{
         data?: { rows?: Array<Record<string, string>> | null } | null;
-      }>(`https://api.nasdaq.com/api/calendar/earnings?date=${dateStr}`, NASDAQ_HEADERS);
+      } | null>(`https://api.nasdaq.com/api/calendar/earnings?date=${encodeURIComponent(dateStr)}`, NASDAQ_HEADERS);
 
       // A null `data` or `rows` is NASDAQ's "no reports scheduled" answer (weekends and
       // holidays); a present `data` without `rows` is malformed and must still fail.
-      const rawRows = raw.data?.rows;
-      if (raw.data === null || rawRows === null) return [];
+      const data = raw?.data;
+      const rawRows = data?.rows;
+      if (data === null || rawRows === null) return [];
       if (!Array.isArray(rawRows)) {
         throw new Error("NASDAQ earnings response did not include a rows array");
       }

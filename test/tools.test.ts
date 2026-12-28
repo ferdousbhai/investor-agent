@@ -5,6 +5,7 @@ import { fetchJson } from "../src/lib/fetch.js";
 
 const yahoo = {
   historical: vi.fn(),
+  options: vi.fn(),
   screener: vi.fn(),
 };
 
@@ -16,6 +17,7 @@ beforeEach(() => {
   clearCache();
 
   yahoo.historical.mockReset();
+  yahoo.options.mockReset();
   yahoo.screener.mockReset();
   setYahooClient(yahoo);
 });
@@ -37,28 +39,32 @@ describe("fetchJson", () => {
     expect(mockFetch).toHaveBeenCalledOnce();
   });
 
-  it("throws on non-OK response", async () => {
+  it("throws on non-OK response and cancels its body", async () => {
+    const cancel = vi.fn().mockResolvedValue(undefined);
     mockFetch.mockResolvedValue({
       ok: false,
       status: 404,
       statusText: "Not Found",
+      body: { cancel },
     });
 
     await expect(fetchJson("https://example.com/missing")).rejects.toThrow(
       "HTTP 404"
     );
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
-  it("passes custom headers merged with browser headers", async () => {
+  it("passes custom headers merged with browser headers and a timeout signal", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
     });
 
     await fetchJson("https://example.com/api", { Authorization: "Bearer xyz" });
-    const callHeaders = mockFetch.mock.calls[0][1].headers;
-    expect(callHeaders).toHaveProperty("Authorization", "Bearer xyz");
-    expect(callHeaders).toHaveProperty("User-Agent");
+    const callInit = mockFetch.mock.calls[0][1];
+    expect(callInit.headers).toHaveProperty("Authorization", "Bearer xyz");
+    expect(callInit.headers).toHaveProperty("User-Agent");
+    expect(callInit.signal).toBeInstanceOf(AbortSignal);
   });
 });
 
@@ -199,17 +205,19 @@ function makeScreenerQuote(index: number) {
 }
 
 describe("fetchMarketMovers", () => {
-  it("returns mapped market movers from screener API", async () => {
+  it("returns mapped market movers from screener API and tolerates null optional metrics", async () => {
     yahoo.screener.mockResolvedValue({
       quotes: [
         { symbol: "NVDA", shortName: "NVIDIA", regularMarketPrice: 900, regularMarketChange: 50, regularMarketChangePercent: 5.8, regularMarketVolume: 80000000, marketCap: 2200000000000 },
+        { symbol: "SPY", shortName: "SPDR S&P 500", regularMarketPrice: 500, regularMarketChange: 2, regularMarketChangePercent: 0.4, regularMarketVolume: null, marketCap: null },
       ],
     });
 
     const result = await fetchMarketMovers("gainers", 25);
     expect(Array.isArray(result)).toBe(true);
-    expect(result).toHaveLength(1);
+    expect(result).toHaveLength(2);
     expect(result[0]).toHaveProperty("Symbol", "NVDA");
+    expect(result[1]).toMatchObject({ Symbol: "SPY", Volume: undefined, "Market Cap": undefined });
     expect(yahoo.screener).toHaveBeenCalledOnce();
     expect(yahoo.screener).toHaveBeenCalledWith({
       scrIds: "day_gainers",
@@ -501,6 +509,9 @@ describe("fetchNasdaqEarningsCalendar", () => {
     await expect(fetchNasdaqEarningsCalendar({ date: "03/15/2024" })).rejects.toThrow(
       "Date must be in YYYY-MM-DD format"
     );
+    await expect(fetchNasdaqEarningsCalendar({ date: "2026-02-30" })).rejects.toThrow(
+      "Invalid date: 2026-02-30"
+    );
   });
 });
 
@@ -534,23 +545,62 @@ function payload(text: string) {
 }
 
 describe("Worker", () => {
-  it("answers health checks and rejects other paths", async () => {
+  it("answers health checks with security headers and rejects other methods/paths", async () => {
     const health = await worker.fetch(new Request("https://investor-agent.example/"));
+    expect(health.status).toBe(200);
     expect(await health.text()).toBe("OK");
-    expect((await worker.fetch(new Request("https://investor-agent.example/other"))).status).toBe(404);
+    expect(health.headers.get("cache-control")).toBe("no-store");
+    expect(health.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(health.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(health.headers.get("permissions-policy")).toBe("camera=(), microphone=(), geolocation=()");
+    expect(health.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+
+    const head = await worker.fetch(new Request("https://investor-agent.example/", { method: "HEAD" }));
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+
+    const postRoot = await worker.fetch(new Request("https://investor-agent.example/", { method: "POST" }));
+    expect(postRoot.status).toBe(405);
+    expect(postRoot.headers.get("allow")).toBe("GET, HEAD");
+
+    const missing = await worker.fetch(new Request("https://investor-agent.example/other"));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(missing.headers.get("cache-control")).toBe("no-store");
   });
 
   it("lets browser-based clients connect", async () => {
     const preflight = await worker.fetch(new Request(MCP_URL, { method: "OPTIONS" }));
+    expect(preflight.status).toBe(204);
     expect(preflight.ok).toBe(true);
     expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
     expect(preflight.headers.get("access-control-allow-headers")).toContain("MCP-Protocol-Version");
+    expect(preflight.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  it("completes the initialize handshake", async () => {
-    const result = await callMcp("initialize", {
-      protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" },
-    });
+  it("completes the initialize handshake with security and no-store headers", async () => {
+    const response = await worker.fetch(new Request(MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2025-06-18",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" },
+        },
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const event = (await response.text()).split("\n").find((line) => line.startsWith("data: "));
+    const result = JSON.parse(event?.slice("data: ".length) ?? "null").result;
     expect(result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "investor-agent" } });
   });
 });
@@ -582,6 +632,29 @@ describe("MCP server tool contracts", () => {
     const result = await callTool("market_movers", { count: 0 });
     expect(result.isError).toBe(true);
     expect(yahoo.screener).not.toHaveBeenCalled();
+
+    const emptyModules = await callTool("get_stock_info", { symbol: "AAPL", modules: [] });
+    expect(emptyModules.isError).toBe(true);
+  });
+
+  it("handles null openInterest and volume on option contracts from Yahoo", async () => {
+    yahoo.options.mockResolvedValue({
+      options: [{
+        calls: [
+          { strike: 100, openInterest: null, volume: null },
+          { strike: 105, openInterest: 50, volume: 10 },
+        ],
+        puts: [
+          { strike: 95, openInterest: null, volume: 20 },
+        ],
+      }],
+    });
+
+    const result = await callTool("get_options", { symbol: "AAPL", date: "2026-12-18" });
+    expect(result.isError).toBe(false);
+    const data = payload(result.text);
+    expect(data.options[0].calls.map((c: { strike: number }) => c.strike)).toEqual([105, 100]);
+    expect(data.options[0].puts.map((c: { strike: number }) => c.strike)).toEqual([95]);
   });
 
   it("reports a failed tool as an error result", async () => {
@@ -755,10 +828,43 @@ describe("calculateIndicator", () => {
     expect(withValues).toHaveProperty("lower");
   });
 
-  it("rejects invalid result counts instead of applying negative slice semantics", async () => {
+  it("rejects invalid result counts, RSI period < 2, and inverted MACD periods", async () => {
     await expect(
       calculateIndicator("AAPL", "SMA", { period1: "2023-01-01", numResults: -1 })
     ).rejects.toThrow("numResults must be a positive integer");
+    await expect(
+      calculateIndicator("AAPL", "RSI", { period1: "2023-01-01", timeperiod: 1 })
+    ).rejects.toThrow("RSI requires timeperiod >= 2");
+    await expect(
+      calculateIndicator("AAPL", "MACD", { period1: "2023-01-01", fastperiod: 26, slowperiod: 12 })
+    ).rejects.toThrow("MACD fastperiod must be less than slowperiod");
+  });
+
+  it("normalizes ticker casing and whitespace in the indicator cache key", async () => {
+    const history = Array.from({ length: 20 }, (_, i) => ({
+      date: new Date(2024, 0, i + 1),
+      close: 100 + i,
+      open: 99 + i,
+      high: 101 + i,
+      low: 98 + i,
+      volume: 1000000,
+    }));
+    yahoo.historical.mockResolvedValue(history);
+
+    const first = await calculateIndicator(" aapl ", "SMA", {
+      period1: "2024-01-01",
+      period2: "2024-02-01",
+      timeperiod: 5,
+    });
+    const second = await calculateIndicator("AAPL", "SMA", {
+      period1: "2024-01-01",
+      period2: "2024-02-01",
+      timeperiod: 5,
+    });
+
+    expect(second).toEqual(first);
+    expect(yahoo.historical).toHaveBeenCalledTimes(1);
+    expect(yahoo.historical).toHaveBeenCalledWith("AAPL", expect.any(Object));
   });
 
   it("throws on unsupported indicator type", async () => {

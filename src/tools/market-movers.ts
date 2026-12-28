@@ -43,8 +43,8 @@ const quoteSchema = z.object({
   regularMarketChangePercent: z.number(),
   // Yahoo's own screener contract leaves these two optional; ETFs and funds routinely omit
   // marketCap, so requiring them would reject the whole page over one such row.
-  regularMarketVolume: z.number().nonnegative().optional(),
-  marketCap: z.number().nonnegative().optional(),
+  regularMarketVolume: z.number().nonnegative().nullish(),
+  marketCap: z.number().nonnegative().nullish(),
 }).refine((quote) => quote.shortName !== undefined || quote.longName !== undefined, {
   message: "quote must include a shortName or longName",
 });
@@ -91,8 +91,8 @@ async function fetchScreenerPage(
           Price: q.regularMarketPrice,
           Change: q.regularMarketChange,
           "Change %": q.regularMarketChangePercent,
-          Volume: q.regularMarketVolume,
-          "Market Cap": q.marketCap,
+          Volume: q.regularMarketVolume ?? undefined,
+          "Market Cap": q.marketCap ?? undefined,
         };
       });
 

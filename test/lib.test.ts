@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { validateTicker } from "../src/lib/validation.js";
+import { parseIsoDate, validateTicker } from "../src/lib/validation.js";
 import { withRetry } from "../src/lib/retry.js";
 import { getOrFetch } from "../src/lib/cache.js";
 
@@ -10,6 +10,28 @@ describe("validateTicker", () => {
 
   it("throws on whitespace-only string", () => {
     expect(() => validateTicker("   ")).toThrow("Ticker symbol cannot be empty");
+  });
+
+  it("rejects path-traversal dot segments and punctuation-only tickers", () => {
+    for (const bad of [".", "..", "A..B", "---", "^^^", "==="]) {
+      expect(() => validateTicker(bad)).toThrow("Invalid ticker symbol");
+    }
+    expect(validateTicker("^gspc")).toBe("^GSPC");
+    expect(validateTicker("es=f")).toBe("ES=F");
+    expect(validateTicker("brk.b")).toBe("BRK.B");
+    expect(validateTicker("7203.t")).toBe("7203.T");
+  });
+});
+
+describe("parseIsoDate", () => {
+  it("parses valid calendar dates including leap days", () => {
+    expect(parseIsoDate("2024-02-29")).toBe(Date.UTC(2024, 1, 29));
+  });
+
+  it("rejects impossible calendar dates instead of rolling them over", () => {
+    for (const bad of ["2026-02-29", "2026-02-30", "2026-04-31", "2026-13-01", "not-a-date"]) {
+      expect(() => parseIsoDate(bad)).toThrow(`Invalid date: ${bad}`);
+    }
   });
 });
 

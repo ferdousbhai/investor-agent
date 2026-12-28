@@ -58,6 +58,7 @@ export function rsi(values: number[], period: number): (number | null)[] {
   const strength = gains.map((gain, i) => {
     const loss = losses[i];
     if (gain === null || loss === null) return null;
+    if (gain === 0 && loss === 0) return 50;
     return loss === 0 ? 100 : 100 - 100 / (gain / loss + 1);
   });
   return values.length === 0 ? [] : [null, ...strength];

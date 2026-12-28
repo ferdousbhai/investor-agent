@@ -109,7 +109,7 @@ describe("Yahoo session", () => {
   it("opens one session and reuses its cookies and crumb", async () => {
     stubYahoo(withSession(() => json('{"quoteSummary":{"result":[{"price":{"symbol":"AAPL"}}],"error":null}}')));
 
-    await quoteSummary("aapl", ["price", "earnings"]);
+    await quoteSummary("aapl", ["price", "earnings", "price"]);
     await quoteSummary("MSFT", ["price"]);
 
     expect(paths()).toEqual([
@@ -122,6 +122,12 @@ describe("Yahoo session", () => {
       formatted: "false", modules: "price,earnings", crumb: "crumb1",
     });
     expect(sent.map(({ cookies }) => cookies)).toEqual(["", "A1=visitor", "A1=visitor", "A1=visitor"]);
+  });
+
+  it("rejects empty quoteSummary modules before opening a session", async () => {
+    stubYahoo(() => page(500));
+    await expect(quoteSummary("AAPL", [])).rejects.toThrow("At least one module is required");
+    expect(sent).toEqual([]);
   });
 
   it("opens a new session when Yahoo rejects an old crumb", async () => {
@@ -239,11 +245,12 @@ describe("historical prices", () => {
     });
   });
 
-  it("omits adjusted closes that Yahoo does not send", async () => {
+  it("omits adjusted closes that Yahoo does not send and URL-encodes symbols", async () => {
     stubChart('{"open":[1,2],"high":[2,3],"low":[0.5,1],"close":[1.5,2],"volume":[100,0]}', "");
     const rows = await getHistorical("ES=F", query);
     expect(rows).toHaveLength(2);
     expect(rows[0]).not.toHaveProperty("adjClose");
+    expect(paths()).toEqual(["/v8/finance/chart/ES%3DF"]);
   });
 
   it("rejects partly null and missing prices instead of dropping the day", async () => {
@@ -258,10 +265,12 @@ describe("historical prices", () => {
     expect(await getHistorical("AAPL", query)).toEqual([]);
   });
 
-  it("rejects impossible date ranges before asking Yahoo", async () => {
+  it("rejects impossible and reversed date ranges before asking Yahoo", async () => {
     stubYahoo(() => page(500));
     await expect(getHistorical("AAPL", { ...query, period2: query.period1 })).rejects.toThrow("cannot be the same date");
+    await expect(getHistorical("AAPL", { ...query, period1: "2026-03-01", period2: "2026-02-01" })).rejects.toThrow("period1 must be earlier than period2");
     await expect(getHistorical("AAPL", { ...query, period1: "2026-13-45" })).rejects.toThrow("Invalid date: 2026-13-45");
+    await expect(getHistorical("AAPL", { ...query, period1: "2026-02-30" })).rejects.toThrow("Invalid date: 2026-02-30");
     expect(sent).toEqual([]);
   });
 });

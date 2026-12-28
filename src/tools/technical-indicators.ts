@@ -1,5 +1,6 @@
 import { CacheTTL, getOrFetch } from "../lib/cache.js";
 import { bollingerBands, ema, macd, rsi, sma } from "../lib/indicators.js";
+import { validateTicker } from "../lib/validation.js";
 import { getHistorical, type HistoricalRow } from "../lib/yahoo.js";
 
 export type IndicatorType = "SMA" | "EMA" | "RSI" | "MACD" | "BBANDS";
@@ -42,19 +43,26 @@ export async function calculateIndicator(
   indicator: IndicatorType,
   opts: IndicatorOpts
 ): Promise<IndicatorRow[]> {
+  const normalizedTicker = validateTicker(ticker);
   const period1 = opts.period1 ?? new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
   const period2 = opts.period2 ?? new Date().toISOString().slice(0, 10);
   const timeperiod = requirePositiveInteger(opts.timeperiod ?? 14, "timeperiod");
   const fastperiod = requirePositiveInteger(opts.fastperiod ?? 12, "fastperiod");
   const slowperiod = requirePositiveInteger(opts.slowperiod ?? 26, "slowperiod");
   const signalperiod = requirePositiveInteger(opts.signalperiod ?? 9, "signalperiod");
+  if (indicator === "RSI" && timeperiod < 2) {
+    throw new Error("RSI requires timeperiod >= 2");
+  }
+  if (indicator === "MACD" && fastperiod >= slowperiod) {
+    throw new Error("MACD fastperiod must be less than slowperiod");
+  }
   const nbdev = opts.nbdev ?? 2;
   if (!Number.isFinite(nbdev) || nbdev <= 0) {
     throw new Error("nbdev must be a positive number");
   }
   const numResults = requirePositiveInteger(opts.numResults ?? 100, "numResults");
 
-  let cacheKey = `ta:${ticker}:${indicator}:${period1}:${period2}`;
+  let cacheKey = `ta:${normalizedTicker}:${indicator}:${period1}:${period2}`;
   if (indicator === "MACD") cacheKey += `:${fastperiod}:${slowperiod}:${signalperiod}`;
   else if (indicator === "BBANDS") cacheKey += `:${timeperiod}:${nbdev}`;
   else cacheKey += `:${timeperiod}`;
@@ -62,8 +70,8 @@ export async function calculateIndicator(
   const full = await getOrFetch<IndicatorRow[]>(
     cacheKey,
     async () => {
-      const history = await getHistorical(ticker, { period1, period2, interval: "1d" });
-      if (history.length === 0) throw new Error(`No historical data found for ${ticker}`);
+      const history = await getHistorical(normalizedTicker, { period1, period2, interval: "1d" });
+      if (history.length === 0) throw new Error(`No historical data found for ${normalizedTicker}`);
 
       const dates = history.map(formatDate);
       const closes = history.map((row) => row.close);

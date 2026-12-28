@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { describeSchemaError } from "./validation.js";
+import { describeSchemaError, parseIsoDate } from "./validation.js";
 import { openYahooSession, yahooFetch, type YahooSession } from "./yahoo-session.js";
 
 const API_ORIGIN = "https://query2.finance.yahoo.com";
@@ -87,7 +87,7 @@ export function parseYahooJson(text: string) {
       else if (Object.keys(value).length === 0) return null;
     }
     if (DATE_FIELDS.has(key)) return Array.isArray(value) ? value.map(decodeDate) : decodeDate(value);
-    if (key === "firstTradeDateMilliseconds") return new Date(value);
+    if (key === "firstTradeDateMilliseconds") return Number.isFinite(value) ? new Date(value) : value;
     if (RATIO_FIELDS.has(key)) return Number(value);
     if (RANGE_FIELDS.has(key)) {
       const range = RANGE_TEXT.exec(value);
@@ -129,9 +129,7 @@ const chartSchema = z.object({
 });
 
 function epochSeconds(date: string): string {
-  const milliseconds = Date.parse(date);
-  if (Number.isNaN(milliseconds)) throw new Error(`Invalid date: ${date}`);
-  return String(milliseconds / 1000);
+  return String(parseIsoDate(date) / 1000);
 }
 
 /** Runs a task now or once a slot frees up. */
@@ -194,10 +192,13 @@ export function createYahooClient(limit: Limiter = (task) => task()) {
 
   return {
     quoteSummary: (symbol: string, { modules }: { modules: QuoteSummaryModule[] }) =>
-      getResult(`/v10/finance/quoteSummary/${symbol}`, { formatted: "false", modules: modules.join(",") }),
+      getResult(`/v10/finance/quoteSummary/${encodeURIComponent(symbol)}`, {
+        formatted: "false",
+        modules: modules.join(","),
+      }),
 
     options: (symbol: string, { date }: OptionsQuery = {}) =>
-      getResult(`/v7/finance/options/${symbol}`, {
+      getResult(`/v7/finance/options/${encodeURIComponent(symbol)}`, {
         formatted: "false",
         lang: "en-US",
         region: "US",
@@ -214,10 +215,13 @@ export function createYahooClient(limit: Limiter = (task) => task()) {
       }),
 
     historical: async (symbol: string, { period1, period2, interval }: HistoricalQuery) => {
-      if (period1 === period2) throw new Error("period1 and period2 cannot be the same date");
-      const result = await getResult(`/v8/finance/chart/${symbol}`, {
-        period1: epochSeconds(period1),
-        period2: epochSeconds(period2),
+      const startMs = parseIsoDate(period1);
+      const endMs = parseIsoDate(period2);
+      if (startMs === endMs) throw new Error("period1 and period2 cannot be the same date");
+      if (startMs > endMs) throw new Error("period1 must be earlier than period2");
+      const result = await getResult(`/v8/finance/chart/${encodeURIComponent(symbol)}`, {
+        period1: String(startMs / 1000),
+        period2: String(endMs / 1000),
         interval,
         events: "",
         includePrePost: "true",
