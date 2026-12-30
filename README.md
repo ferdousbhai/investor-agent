@@ -4,10 +4,10 @@ Financial research MCP server for long-term investors.
 
 ## Trading options?
 
-**[spicy.trade](https://spicy.trade)** is the options and brokerage MCP built on top of this: live quotes, IV rank, term structure, Greeks, catalysts, daily options briefs, and direct tastytrade OAuth for Claude and Gemini (web and mobile).
+**[spicy.trade](https://spicy.trade)** is the options and brokerage MCP built on top of this: catalysts, SEC filings, daily options briefs, and, through your own tastytrade login, live quotes, IV rank, Greeks and guarded orders in Claude and Gemini (web and mobile).
 
 - **1-click tastytrade on Claude / Gemini:** connect `https://spicy.trade/mcp/tastytrade` (no API keys or refresh tokens to paste).
-- **Public market data + CLI (no account needed):**
+- **Public research, no account needed:**
 
 ```bash
 claude mcp add --transport http spicytrade https://spicy.trade/mcp
@@ -15,7 +15,7 @@ codex mcp add spicytrade --url https://spicy.trade/mcp
 agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Free covers public market data and 1 read-only brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) adds multi-account / multi-broker MCP and guarded defined-risk order execution. For the local OS-keyring CLI, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
+Free covers research with no account and, on your own tastytrade login, live quotes, chains, Greeks and guarded defined-risk orders for 1 brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) emails you when something happens to a position you hold (a new SEC filing, a catalyst, a date you set, expiry), beside your own reason for holding it. It also adds multi-account and multi-broker access. For the local OS-keyring CLI, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
 
 ## Setup
 
