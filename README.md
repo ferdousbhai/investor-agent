@@ -4,9 +4,9 @@ Financial research MCP server for long-term investors.
 
 ## Trading options?
 
-**[spicy.trade](https://spicy.trade)** is the options and brokerage MCP built on top of this: catalysts, SEC filings, daily options briefs, and, through your own tastytrade login, live quotes, IV rank, Greeks and guarded orders in Claude and Gemini (web and mobile).
+**[spicy.trade](https://spicy.trade)** is the options and brokerage MCP built on top of this: catalysts, SEC filings, daily options briefs, and (on Pro with your own tastytrade login) live quotes, IV rank, Greeks, and guarded orders in Claude, ChatGPT, and Gemini.
 
-- **1-click tastytrade on Claude / Gemini:** connect `https://spicy.trade/mcp/tastytrade` (no API keys or refresh tokens to paste).
+- **1-click tastytrade on Claude / Gemini / ChatGPT (Pro):** connect `https://spicy.trade/mcp/tastytrade` (no API keys or refresh tokens to paste).
 - **Public research, no account needed:**
 
 ```bash
@@ -15,7 +15,7 @@ codex mcp add spicytrade --url https://spicy.trade/mcp
 agy mcp add spicytrade https://spicy.trade/mcp
 ```
 
-Free covers research with no account and, on your own tastytrade login, live quotes, chains, Greeks and guarded defined-risk orders for 1 brokerage account. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 14-day free trial) emails you when something happens to a position you hold (a new SEC filing, a catalyst, a date you set, expiry), beside your own reason for holding it. It also adds multi-account and multi-broker access. For the local OS-keyring CLI, see [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
+Free covers public research with no account and 1 local read-only brokerage account via CLI. [SpicyTrade Pro](https://spicy.trade/pricing) (`$10/mo` or `$99/yr`, 30-day free trial) unlocks hosted `/mcp/tastytrade`, guarded defined-risk orders, multi-account and multi-broker access, and email/agent alerts on positions you hold (new SEC filings, catalysts, dates, expiry, and EOD moves beside your reason for holding). Local CLI setup: [spicy.trade/connect](https://spicy.trade/connect). Nothing it returns is investment advice.
 
 ## Setup
 
